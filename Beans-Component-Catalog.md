@@ -1568,6 +1568,231 @@ def view(self):
 - **Auto-Scaling**: Automatically calculates appropriate axis bounds and proportions from input values.
 - **Interactive Cursor**: Navigate with `↑`/`↓` (horizontal) or `←`/`→` (vertical), or click with the mouse to inspect specific bars.
 
+---
+
+## 40. ScrollView
+
+The `ScrollView` component is a high-level container bean that wraps any child `Model` (or raw text string) inside a scrollable rectangular viewport.
+
+### Usage
+```python
+from espresso.beans import ScrollView, Table
+
+# Wrap any Model bean or long text string
+scroll_view = ScrollView(
+    child=my_table,
+    width=60,
+    height=12,
+    show_scrollbar=True,
+    scroll_step=1,
+)
+
+def update(self, msg):
+    self.scroll_view, cmd = self.scroll_view.update(msg)
+    return self, cmd
+
+def view(self):
+    return self.scroll_view.view()
+```
+
+### Features
+- **Wrap Any Bean or Text**: Accepts any TEA `Model` component or string content, dynamically computing height and clamping scroll offsets.
+- **Lifecycle & Event Forwarding**: Forwards `init()` and non-scroll `update(msg)` calls to the child `Model`.
+- **Integrated Scrollbar**: Renders a vertical scrollbar with customizable thumb and track Crema styling.
+- **Mouse Coordinate Translation**: Translates mouse event coordinates relative to the current scroll offset so the child receives local coordinates.
+- **Navigation Controls**:
+  - `↑` / `↓` / `k` / `j`: Scroll by line (when child is not consuming navigation).
+  - `PageUp` / `PageDown` (`Ctrl+u` / `Ctrl+d`): Scroll by page height.
+  - `Home` / `End`: Jump to top or bottom.
+  - Mouse Wheel (`WHEEL_UP` / `WHEEL_DOWN`): Smooth mouse scrolling.
+  - Scrollbar click: Directly jump to position.
+
+---
+
+## 41. Accordion
+
+The `Accordion` component provides collapsible multi-level panel containers that can wrap any child `Model` bean or text inside each accordion section.
+
+### Usage
+```python
+from espresso.beans import Accordion, AccordionItem, TextInput, Table, ScrollView
+
+accordion = Accordion(
+    items=[
+        AccordionItem(
+            id="profile",
+            title="User Profile",
+            content=my_form_or_input,
+            expanded=True,
+            badge="Required",
+        ),
+        AccordionItem(
+            id="metrics",
+            title="Cluster Metrics",
+            content=my_table,
+            badge="4 nodes",
+        ),
+        AccordionItem(
+            id="logs",
+            title="Service Logs",
+            content=ScrollView(child=long_log_text, width=58, height=8),
+        ),
+    ],
+    width=64,
+    allow_multiple=False,  # Set True for multi-expand mode
+)
+
+def update(self, msg):
+    self.accordion, cmd = self.accordion.update(msg)
+    return self, cmd
+
+def view(self):
+    return self.accordion.view()
+```
+
+### Features
+- **Wrap Any Bean**: Every level can wrap any `Model` (e.g. `TextInput`, `Table`, `Form`, `ScrollView`) or plain text.
+- **Expansion Modes**:
+  - `allow_multiple=False`: Classic accordion where expanding one section collapses previously open sections.
+  - `allow_multiple=True`: Independent collapsible panels where multiple sections can stay open simultaneously.
+- **Two-Tier Keyboard Focus**:
+  - **Header Navigation**: `↑`/`↓` or `k`/`j` navigate headers; `Enter` or `Space` toggles expand/collapse; `Right`/`Left` expands or collapses.
+  - **Child Bean Focus**: Pressing `Tab` on an expanded section focuses into the child bean; pressing `Esc` or `Shift+Tab` returns focus to the accordion headers.
+- **Mouse Support**: Clicking section headers toggles expansion; clicking into expanded content areas routes mouse events to the child bean.
+- **Customizable Appearance**: Expand/collapse icons (`▼`/`▶`), status badges, borders, and active header highlight styles.
+
+---
+
+## 42. VirtualList
+
+The `VirtualList` component is a high-performance virtualized list feed that only renders items visible within the terminal viewport window, achieving sub-millisecond updates even with thousands of items.
+
+### Usage
+```python
+from espresso.beans import VirtualList, VirtualListChangeMsg, VirtualListSelectMsg
+
+def render_post_card(item: dict, is_selected: bool, width: int) -> str:
+    prefix = "▶ " if is_selected else "  "
+    return f"{prefix}{item['author']}: {item['content']}"
+
+vlist = VirtualList(
+    items=my_posts,
+    render_item=render_post_card,
+    width=70,
+    height=20,
+    show_scrollbar=True,
+    focused=True,
+)
+
+def update(self, msg):
+    if isinstance(msg, VirtualListSelectMsg):
+        print(f"Selected item: {msg.item}")
+    elif isinstance(msg, VirtualListChangeMsg):
+        print(f"Active cursor moved to index: {msg.index}")
+
+    self.vlist, cmd = self.vlist.update(msg)
+    return self, cmd
+
+def view(self):
+    return self.vlist.view()
+```
+
+### Features
+- **$O(\text{visible})$ Virtualization**: Only invokes `render_item` for items currently inside the visible height slice, making it suitable for massive timelines and feeds.
+- **Variable-Height Item Support**: Handles multi-line items with dynamic height calculation and internal caching (`_height_cache`).
+- **Reading Anchor Preservation**: When prepending new items (e.g. streaming or timeline refreshes), `keep_anchor=True` preserves the current reading position so the viewport doesn't jump.
+- **Item-Centric Navigation**: Tracks discrete item indices with `selected_index`, `selected_item`, and selection messages (`VirtualListSelectMsg`, `VirtualListChangeMsg`).
+- **Integrated Scrollbar & Mouse**: Mouse wheel navigation, scrollbar clicking, and keyboard navigation (`j`/`k`, `↑`/`↓`, `PageUp`/`PageDown`, `Home`/`End`, `Enter`/`Space`).
+
+---
+
+## 43. ArtPlayer
+
+The `ArtPlayer` component is an interactive terminal art and animation engine supporting modern **`.3a` Animated ASCII Art** and classic **BBS `.ans` ANSI Art** formats with frame playback controls, border framing, and TEA lifecycle messages.
+
+### Formats Supported
+1. **`.3a` Animated ASCII Art** (modern standard by `asciimoth/3a`):
+   - `@3a` header parsing: `title`, `author`, `orig-author`, `tags`, `delay` (per-frame overrides e.g. `delay: 50, 0:100`), `loop: yes|no`, `colors: yes|no`.
+   - Palette mapping with `col <char> fg:<color> bg:<color>`: supports 4-bit standard/bright ANSI (`0`-`f`), 256-color palette (`0`-`255`), and 24-bit TrueColor hex (`#RRGGBB`).
+   - Pinned sections: `@color-pin` (matrix of colors applied to all body text frames) and `@text-pin` (matrix of glyphs colored by body frames).
+   - Multi-frame `@body` chunking with whitespace frame separators.
+2. **`.ans` ANSI Art & BBS ANSImations**:
+   - IBM-PC **Code Page 437** (`cp437`) character decoding (`█`, `▀`, `▄`, `░`, `▒`, `▓`, `─`, `│`, `╔`, `║`).
+   - 128-byte **SAUCE** metadata parsing (Title, Author, Group/Date) and COMNT stripping.
+   - Screen-clearing (`\x1b[2J`) and cursor home (`\x1b[H`) frame splitting for multi-frame ANSImations.
+   - **Progressive Reveal**: Simulates retro 14.4k/28.8k baud modem download line-by-line, ideal for splash screens and logo intros.
+
+### Usage
+
+```python
+from espresso.beans import (
+    ArtPlayer,
+    AnimationDoneMsg,
+    AnimationLoopMsg,
+    parse_3a,
+    parse_ans,
+)
+from espresso.crema import ROUNDED_BORDER, DOUBLE_BORDER
+
+# Option A: From a .3a format string
+player = ArtPlayer.from_3a(
+    my_3a_text,
+    border=ROUNDED_BORDER,
+    border_fg="#FF8800",
+    show_controls=True,
+    show_title=True,
+    center_horizontally=True,
+)
+
+# Option B: From an ANSI file (.ans) with progressive splash reveal
+player = ArtPlayer.from_ans(
+    my_ans_bytes,
+    progressive_lines=True,
+    lines_per_frame=1,
+    default_delay_ms=40,
+    border=DOUBLE_BORDER,
+    border_fg="#00E5FF",
+    title="BBS Terminal Gateway",
+)
+
+# Option C: From arbitrary text frames
+player = ArtPlayer.from_frames(["Frame 1", "Frame 2", "Frame 3"], default_delay_ms=80)
+
+# In Parent Model:
+def init(self):
+    return self.player.init()
+
+def update(self, msg):
+    # React when a non-looping splash animation completes
+    if isinstance(msg, AnimationDoneMsg):
+        print(f"Splash animation '{msg.title}' completed!")
+        self.transition_to_main_screen()
+
+    self.player, cmd = self.player.update(msg)
+    return self, cmd
+
+def view(self):
+    return self.player.view()
+```
+
+### Controls & Features
+- **Interactive Keyboard Controls**:
+  - `Space` / `k`: Toggle Play / Pause.
+  - `r` / `R`: Restart animation from frame 0.
+  - `←` / `h`: Step backward one frame.
+  - `→` / `l`: Step forward one frame.
+  - `+` / `]` / `=`: Increase playback speed.
+  - `-` / `[`: Decrease playback speed.
+- **Crema Framing & Centering**:
+  - Border customization (`ROUNDED_BORDER`, `DOUBLE_BORDER`, `THICK_BORDER`, `BLOCK_BORDER`, `None`).
+  - Auto-embedding titles in top borders (`border_title`).
+  - Horizontal centering (`center_horizontally=True`) and vertical centering within fixed container bounds.
+- **Lifecycle Events**:
+  - `AnimationDoneMsg(tag, title)`: Emitted when non-looping animations finish.
+  - `AnimationLoopMsg(tag, loop_count)`: Emitted on each cycle completion in looping mode.
+
+
+
 
 
 
