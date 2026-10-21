@@ -83,14 +83,15 @@ python3 app.py
 Espresso includes the `espresso` command-line utility for exploring examples and scaffolding new applications:
 
 ```bash
-# List all 14 interactive built-in example applications
+# List all 18 interactive built-in example applications
 espresso list
 
-# Run any example by ID (e.g. 14 for Developer Workspace)
+# Run any example by ID (e.g. 17 for 3D Mesh Rasterizer, 18 for Terminal Image Protocols)
+espresso run 18
+espresso run 17
 espresso run 14
-espresso run 08
 
-# Launch the interactive 39-component gallery
+# Launch the interactive component gallery
 espresso gallery
 
 # Scaffold a new TEA application with boilerplate ready to go
