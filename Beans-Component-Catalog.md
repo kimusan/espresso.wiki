@@ -2119,3 +2119,80 @@ The list calculates visible cards as `height // 2` and maintains an internal `sc
 
 ### Keyboard & Mouse Controls
 Users can navigate cards with `Up` and `Down` arrow keys, vim keys (`k` and `j`), `PageUp`, `PageDown`, `Home` (`g`), and `End` (`G`). Pressing `Enter` or `Space` emits `CardActivateMsg(item, index)`. With the mouse, rolling the wheel scrolls the list viewport. Clicking either the title or subtitle line of an item selects it and emits `CardSelectMsg`. Double-clicking an item activates it and emits `CardActivateMsg`. Right-clicking also selects the item, and dragging the mouse across items while holding the button updates the active selection in real time.
+
+---
+
+## 49. Plot
+
+The `Plot` component is a universal, high-resolution charting bean supporting 12 plot types across Cartesian curves, circle charts, categorical distributions, and financial matrices. Powered by high-resolution 2x4 Unicode Braille sub-cell rasterization, 1x2 Half-Block TrueColor rendering, and fractional vertical blocks, `Plot` brings rich telemetry and analytics dashboards to the terminal with zero external dependencies.
+
+### Supported Plot Types (`PlotType`)
+- `PlotType.LINE`: Multi-series high-resolution $2W \times 4H$ Braille curves with anti-aliasing and gridlines.
+- `PlotType.AREA`: High-res Braille curve with shaded sub-cell vertical area fill down to baseline.
+- `PlotType.SCATTER`: High-res 2D point cloud with crosshair alignment.
+- `PlotType.BAR` / `PlotType.GROUPED_BAR`: Side-by-side multi-series columns using 1/8th fractional Unicode blocks (`▁..█`).
+- `PlotType.STACKED_BAR`: Cumulative multi-series columns with per-series color segments.
+- `PlotType.PIE` / `PlotType.DONUT`: Aspect-corrected radial rasterization with optional hollow center and center total metric readout.
+- `PlotType.GAUGE`: 270-degree radial arc meter with dynamic threshold color zones (Green, Amber, Red).
+- `PlotType.HISTOGRAM`: Auto-binned frequency distributions with custom bin counts.
+- `PlotType.CANDLESTICK`: Financial OHLC intervals with high/low wicks (`│`) and bullish/bearish bodies (`█`).
+- `PlotType.HEATMAP`: 2D scalar matrix rendered with TrueColor multi-stop color gradients.
+
+### Usage
+```python
+from espresso.beans import (
+    Plot,
+    PlotType,
+    PlotSeries,
+    ReferenceLine,
+    PlotPointSelectMsg,
+    PlotSeriesToggleMsg,
+    PlotZoomMsg,
+)
+
+plot = Plot(
+    series=[
+        PlotSeries(name="CPU User", color="#89B4FA", fill_area=True, max_points=100),
+        PlotSeries(name="CPU Sys", color="#F9E2AF", max_points=100),
+        PlotSeries(name="Net In", color="#A6E3A1", max_points=100),
+    ],
+    plot_type=PlotType.LINE,
+    title="System Telemetry",
+    width=64,
+    height=18,
+    reference_lines=[
+        ReferenceLine(value=85.0, label="High Load Alert", color="#F38BA8"),
+    ],
+)
+
+# Live streaming push:
+plot.push(42.5, series="CPU User")
+plot.push_many({"CPU User": 45.0, "CPU Sys": 18.2, "Net In": 68.0})
+
+def update(self, msg):
+    match msg:
+        case PlotPointSelectMsg(series_name=name, index=idx, x=x_val, y=y_val):
+            print(f"Inspected point on {name} at {x_val}: {y_val}")
+            return self, None
+        case PlotSeriesToggleMsg(series_index=idx, name=name, visible=vis):
+            print(f"Series '{name}' visibility: {vis}")
+            return self, None
+        case PlotZoomMsg(zoom_level=zl, pan_offset=po):
+            print(f"Zoom level: {zl}x, Pan offset: {po}")
+            return self, None
+
+    self.plot, cmd = self.plot.update(msg)
+    return self, cmd
+
+def view(self):
+    return self.plot.view()
+```
+
+### Live Streaming Ring Buffer & Controls
+Every series enforces a bounded rolling ring-buffer (`max_points=120` by default). Appending new data with `push()`, `push_many()`, or `push_ohlc()` operates in $O(1)$ time. In TEA architectures, background timers or async tasks can emit `PlotDataMsg` or use `plot.tick_cmd(interval=0.25)` to drive live animations. The live stream can be paused at any time via `plot.pause()` or pressing `Space`, allowing developers to inspect data spikes without chart scrolling.
+
+### Interactive Legend, Crosshair & Zoom/Pan
+- **Clickable Legend Pills**: Clicking any series badge (`[● CPU User]`) or pressing keys `1`–`9` toggles that series visible or hidden in real time and emits `PlotSeriesToggleMsg`.
+- **Canvas Inspection**: Hovering or clicking anywhere on the plot canvas locks an interactive 2D crosshair to the nearest data point and shows a detailed readout header. Stepping left/right with arrow keys or vim keys (`h`/`l`) iterates across samples.
+- **Mouse Wheel Zoom & Pan**: Rolling the mouse wheel over the canvas zooms in and out of the X-axis sample window. Dragging across the canvas pans horizontally across historical samples in the buffer. Pressing `r` or clicking the reset button resets zoom and snaps back to live data.
+
